@@ -26,6 +26,12 @@
       position: fixed; inset: 0;
       height: 100vh; width: 100vw;
       z-index: 1; background: #e2e8f0;
+      transform-origin: center center;
+      transition: transform 0.25s ease-out;
+      --map-rot: 0deg;
+    }
+    #map.nav-rotating {
+      transform: scale(1.45) rotate(var(--map-rot, 0deg));
     }
     .leaflet-control-zoom, .leaflet-control-attribution { display: none !important; }
     .search-results { max-height: 260px; overflow-y: auto; }
@@ -86,7 +92,7 @@
   </div>
 
   <!-- Speedometer & Waiting Button (Visible during active trip) -->
-  <div id="nav-badges" class="fixed left-3 bottom-[270px] z-[1000] flex items-center gap-2 hidden">
+  <div id="nav-badges" class="fixed left-3 bottom-[285px] z-[1000] flex items-center gap-2 hidden">
     <div class="bg-white rounded-full w-16 h-16 shadow-xl border border-slate-200 flex flex-col items-center justify-center">
       <span id="speed-val" class="text-xl font-black text-slate-900 leading-none">0</span>
       <span class="text-[9px] font-bold text-slate-400 uppercase">km/h</span>
@@ -177,10 +183,15 @@
   </div>
 
   <script>
+    // Service Worker registration (if sw.js exists)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
     // Initialize Map centered on Sri Lanka (Mawanella)
     const map = L.map('map', { zoomControl: false }).setView([7.2513, 80.4466], 13);
 
-    // Map Layers: Google Streets (all Sri Lanka POIs, hotels, tourism, roads) + Satellite + OSM fallback
+    // Map Layers: Google Streets + Satellite + OSM fallback
     const googleStreets = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
       maxZoom: 20, subdomains: ['0','1','2','3']
     });
@@ -201,11 +212,12 @@
       layers[currentLayerIdx].addTo(map);
     };
 
-    // Ensure map renders properly on mobile/online load
     setTimeout(() => map.invalidateSize(), 300);
 
     // State
     let userLatLng = [7.2513, 80.4466];
+    let prevLatLng = null;
+    let currentHeading = 0;
     let destLatLng = null;
     let routeLayer = null;
     let destMarker = null;
@@ -213,6 +225,7 @@
     let routeDistKm = 0;
     let isNavigating = false;
     let watchId = null;
+    let compassAttached = false;
 
     // Timers
     let tripSeconds = 0;
@@ -221,11 +234,17 @@
     let isWaitingAuto = false;
     let timerInterval = null;
 
-    // Blue Dot Marker (Google Maps Style)
+    // Directional Arrow Marker (Google Maps Navigation Style)
     const userIcon = L.divIcon({
-      className: 'user-dot',
-      html: `<div style="width:18px;height:18px;background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 12px rgba(26,115,232,0.85);"></div>`,
-      iconSize: [18, 18], iconAnchor: [9, 9]
+      className: 'user-arrow',
+      html: `
+        <div id="nav-arrow-wrap" style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;transition:transform 0.2s linear;">
+          <div style="width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-bottom:28px solid #1a73e8;filter:drop-shadow(0 3px 6px rgba(26,115,232,0.65));position:relative;">
+            <div style="position:absolute;top:18px;left:-7px;width:14px;height:14px;background:#fff;border:3px solid #1a73e8;border-radius:50%;"></div>
+          </div>
+        </div>`,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19]
     });
     const userMarker = L.marker(userLatLng, { icon: userIcon }).addTo(map);
 
@@ -233,6 +252,7 @@
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(pos => {
         userLatLng = [pos.coords.latitude, pos.coords.longitude];
+        prevLatLng = [...userLatLng];
         userMarker.setLatLng(userLatLng);
         map.setView(userLatLng, 15);
       }, () => {}, { enableHighAccuracy: true, timeout: 10000 });
@@ -255,7 +275,65 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // Fare Calculation (Clean & Accurate)
+    function getBearing(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180;
+      const toDeg = r => r * 180 / Math.PI;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function getLookAheadLatLng(lat, lng, headingDeg, meters = 65) {
+      const R = 6378137;
+      const brng = headingDeg * Math.PI / 180;
+      const lat1 = lat * Math.PI / 180;
+      const lon1 = lng * Math.PI / 180;
+      const lat2 = Math.asin(Math.sin(lat1) * Math.cos(meters / R) +
+                             Math.cos(lat1) * Math.sin(meters / R) * Math.cos(brng));
+      const lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(meters / R) * Math.cos(lat1),
+                                     Math.cos(meters / R) - Math.sin(lat1) * Math.sin(lat2));
+      return [lat2 * 180 / Math.PI, lon2 * 180 / Math.PI];
+    }
+
+    function applyHeadingCamera(headingDeg) {
+      currentHeading = ((headingDeg % 360) + 360) % 360;
+      const mapEl = document.getElementById('map');
+      mapEl.style.setProperty('--map-rot', `${-currentHeading}deg`);
+
+      const arrowWrap = document.getElementById('nav-arrow-wrap');
+      if (arrowWrap) {
+        arrowWrap.style.transform = `rotate(${currentHeading}deg)`;
+      }
+    }
+
+    function handleCompassEvent(e) {
+      if (!isNavigating) return;
+      let heading = null;
+      if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
+        heading = e.webkitCompassHeading;
+      } else if (e.absolute && typeof e.alpha === 'number') {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null) {
+        applyHeadingCamera(heading);
+      }
+    }
+
+    async function enableCompassIfNeeded() {
+      if (compassAttached) return;
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const state = await DeviceOrientationEvent.requestPermission();
+          if (state !== 'granted') return;
+        }
+        window.addEventListener('deviceorientationabsolute', handleCompassEvent, true);
+        window.addEventListener('deviceorientation', handleCompassEvent, true);
+        compassAttached = true;
+      } catch (_) {}
+    }
+
+    // Fare Calculation
     function updateFare() {
       const baseFee = parseFloat(document.getElementById('base-fee-input').value) || 0;
       const ratePerKm = parseFloat(document.getElementById('rate-input').value) || 0;
@@ -293,7 +371,7 @@
       }
     };
 
-    // Enhanced Search (Photon + Nominatim) for Sri Lanka Hotels, Tourism & Roads
+    // Enhanced Search (Photon) for Sri Lanka Hotels, Tourism & Roads
     const searchInput = document.getElementById('search-input');
     const searchResults = document.getElementById('search-results');
     const clearSearch = document.getElementById('clear-search');
@@ -351,13 +429,11 @@
       searchResults.classList.add('hidden');
     };
 
-    // Tap anywhere on map to set destination
     map.on('click', (e) => {
       if (isNavigating) return;
       setDestination(e.latlng.lat, e.latlng.lng, 'සිතියමේ තෝරාගත් තැන');
     });
 
-    // Draw Route & Turn-by-Turn
     async function setDestination(lat, lon, name) {
       destLatLng = [lat, lon];
       if (destMarker) map.removeLayer(destMarker);
@@ -423,18 +499,23 @@
       document.getElementById('nav-next-dist').textContent = minDist < Infinity ? `${Math.round(minDist)} m ඉදිරියෙන්` : 'GPS සක්‍රියයි...';
     }
 
-    // START Button (Fixed Timer & Live Tracking)
-    document.getElementById('btn-start-nav').onclick = () => {
+    // START Button
+    document.getElementById('btn-start-nav').onclick = async () => {
       isNavigating = true;
+      await enableCompassIfNeeded();
+
       document.getElementById('top-search-bar').classList.add('hidden');
       document.getElementById('nav-top-banner').classList.remove('hidden');
       document.getElementById('nav-badges').classList.remove('hidden');
       document.getElementById('btn-start-nav').classList.add('hidden');
       document.getElementById('btn-stop-nav').classList.remove('hidden');
 
-      map.setView(userLatLng, 18, { animate: true });
+      const mapEl = document.getElementById('map');
+      mapEl.classList.add('nav-rotating');
+      prevLatLng = [...userLatLng];
+      applyHeadingCamera(currentHeading);
+      map.setView(getLookAheadLatLng(userLatLng[0], userLatLng[1], currentHeading, 55), 18, { animate: true });
 
-      // Start Trip & Waiting Timers immediately
       if (timerInterval) clearInterval(timerInterval);
       timerInterval = setInterval(() => {
         tripSeconds++;
@@ -446,9 +527,22 @@
 
       if (navigator.geolocation) {
         watchId = navigator.geolocation.watchPosition(pos => {
-          userLatLng = [pos.coords.latitude, pos.coords.longitude];
+          const newLatLng = [pos.coords.latitude, pos.coords.longitude];
+          let heading = pos.coords.heading;
+          if (heading === null || Number.isNaN(heading)) {
+            if (prevLatLng && getDistanceMeters(prevLatLng[0], prevLatLng[1], newLatLng[0], newLatLng[1]) > 4) {
+              heading = getBearing(prevLatLng[0], prevLatLng[1], newLatLng[0], newLatLng[1]);
+            } else {
+              heading = currentHeading;
+            }
+          }
+          prevLatLng = [...newLatLng];
+          userLatLng = newLatLng;
           userMarker.setLatLng(userLatLng);
-          map.setView(userLatLng, 18, { animate: true });
+
+          applyHeadingCamera(heading);
+          const camTarget = getLookAheadLatLng(userLatLng[0], userLatLng[1], currentHeading, 65);
+          map.setView(camTarget, 18, { animate: true });
 
           const speedKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
           document.getElementById('speed-val').textContent = speedKmh;
@@ -465,12 +559,19 @@
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
       if (timerInterval) clearInterval(timerInterval);
 
+      const mapEl = document.getElementById('map');
+      mapEl.classList.remove('nav-rotating');
+      mapEl.style.setProperty('--map-rot', '0deg');
+      const arrowWrap = document.getElementById('nav-arrow-wrap');
+      if (arrowWrap) arrowWrap.style.transform = 'rotate(0deg)';
+
       document.getElementById('top-search-bar').classList.remove('hidden');
       document.getElementById('nav-top-banner').classList.add('hidden');
       document.getElementById('nav-badges').classList.add('hidden');
       document.getElementById('btn-start-nav').classList.remove('hidden');
       document.getElementById('btn-stop-nav').classList.add('hidden');
       document.getElementById('speed-val').textContent = '0';
+      map.setView(userLatLng, 15, { animate: true });
     };
 
     // Cancel & Reset
