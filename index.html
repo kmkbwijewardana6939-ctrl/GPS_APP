@@ -1,785 +1,401 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="si">
 <head>
-    <link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#0ea5e9">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>LankaGPS - Custom Navigation</title>
-    
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- Google Fonts: Inter & Noto Sans Sinhala -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Leaflet CSS & JS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    
-    <!-- FontAwesome for crisp icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LankaGPS - Navigation & Hire Meter</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#1a73e8">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
 
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'Noto Sans Sinhala', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
-
-    <style>
-        /* Custom styling for full-screen map and glassmorphic dark-mode UI */
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background-color: #0f172a;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        #map {
-            width: 100%;
-            height: 100%;
-            z-index: 1;
-            background: #0f172a;
-        }
-
-        /* Sleek dark map filter for OpenStreetMap tiles (Waze/Night mode look) */
-        .leaflet-tile-pane {
-            filter: brightness(0.85) invert(1) contrast(1.1) hue-rotate(190deg) saturate(0.75);
-        }
-
-        /* Keep Leaflet markers and controls un-inverted */
-        .leaflet-marker-pane,
-        .leaflet-overlay-pane,
-        .leaflet-popup-pane {
-            filter: none;
-        }
-
-        .glass-panel {
-            background: rgba(15, 23, 42, 0.82);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5);
-        }
-
-        /* Custom pulsing GPS marker */
-        .gps-marker-container {
-            position: relative;
-            width: 24px;
-            height: 24px;
-        }
-        .gps-dot {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 16px;
-            height: 16px;
-            background: #38bdf8;
-            border: 3px solid #ffffff;
-            border-radius: 50%;
-            box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
-            z-index: 2;
-        }
-        .gps-pulse {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 40px;
-            height: 40px;
-            background: rgba(56, 189, 248, 0.35);
-            border-radius: 50%;
-            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-            z-index: 1;
-        }
-        @keyframes pulse-ring {
-            0% { transform: translate(-50%, -50%) scale(0.4); opacity: 1; }
-            100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
-        }
-
-        /* Hide scrollbar in search results */
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-
-        /* Leaflet attribution tweak */
-        .leaflet-control-attribution {
-            background: rgba(15, 23, 42, 0.6) !important;
-            color: #94a3b8 !important;
-            font-size: 9px !important;
-        }
-        .leaflet-control-attribution a {
-            color: #38bdf8 !important;
-        }
-    </style>
+  <style>
+    html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
+    .leaflet-control-zoom { display: none; }
+    .search-results { max-height: 220px; overflow-y: auto; }
+  </style>
 </head>
-<body class="text-slate-100 select-none">
+<body class="bg-slate-100">
 
-    <!-- Full Screen Map -->
-    <div id="map"></div>
+  <!-- Full Screen Map -->
+  <div id="map" class="z-0"></div>
 
-    <!-- Custom Toast / Message Box (No alert()) -->
-    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[1000] pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
-        <div class="glass-panel px-4 py-2.5 rounded-full flex items-center gap-2.5 text-sm font-medium text-white border border-sky-500/30">
-            <i id="toast-icon" class="fa-solid fa-circle-info text-sky-400"></i>
-            <span id="toast-message">Ready</span>
-        </div>
+  <!-- Top Search Bar (Google Maps Style) -->
+  <div id="top-search-bar" class="fixed top-3 left-3 right-3 z-[1000] max-w-md mx-auto">
+    <div class="bg-white rounded-full shadow-lg flex items-center px-4 py-2.5 gap-3 border border-slate-200">
+      <i class="fa-solid fa-location-dot text-blue-600 text-lg"></i>
+      <input id="search-input" type="text" placeholder="ලංකාවේ ඕනම තැනක් සර්ච් කරන්න..." 
+             class="w-full outline-none text-sm text-slate-800 bg-transparent" autocomplete="off" />
+      <button id="clear-search" class="text-slate-400 hover:text-slate-600 hidden"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="search-results" class="search-results bg-white rounded-2xl shadow-xl mt-2 hidden border border-slate-200 divide-y divide-slate-100"></div>
+  </div>
+
+  <!-- Active Navigation Top Banner (Google Maps Turn-by-Turn) -->
+  <div id="nav-top-banner" class="fixed top-3 left-3 right-3 z-[1001] max-w-md mx-auto hidden">
+    <div class="bg-emerald-700 text-white rounded-2xl shadow-xl p-4 flex items-center gap-4">
+      <i id="nav-turn-icon" class="fa-solid fa-arrow-up text-3xl w-8 text-center"></i>
+      <div class="flex-1 min-w-0">
+        <div id="nav-instruction" class="font-bold text-base leading-tight truncate">කෙලින්ම යන්න</div>
+        <div id="nav-next-dist" class="text-xs text-emerald-200 mt-0.5">GPS සක්‍රියයි...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Floating Buttons -->
+  <div class="fixed right-3 bottom-72 z-[1000] flex flex-col gap-2.5">
+    <button id="btn-my-loc" class="bg-white w-12 h-12 rounded-full shadow-lg flex items-center justify-center text-blue-600 active:scale-95 transition">
+      <i class="fa-solid fa-crosshairs text-xl"></i>
+    </button>
+  </div>
+
+  <!-- Speedometer & Waiting Status Badge (Visible during navigation) -->
+  <div id="nav-badges" class="fixed left-3 bottom-64 z-[1000] flex items-center gap-2 hidden">
+    <div class="bg-white rounded-full w-16 h-16 shadow-xl border-2 border-slate-200 flex flex-col items-center justify-center">
+      <span id="speed-val" class="text-xl font-black text-slate-900 leading-none">0</span>
+      <span class="text-[10px] font-bold text-slate-500">km/h</span>
+    </div>
+    <button id="btn-toggle-wait" class="bg-amber-500 text-white px-3 py-2 rounded-full shadow-lg text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
+      <i class="fa-solid fa-clock"></i> <span id="wait-btn-text">Wait: 00:00</span>
+    </button>
+  </div>
+
+  <!-- Bottom Sheet (Route Info, Fare Settings & Waiting Charge) -->
+  <div id="bottom-sheet" class="fixed bottom-0 left-0 right-0 z-[1000] max-w-md mx-auto bg-white rounded-t-3xl shadow-[0_-4px_20px_rgba(0,0,0,0.15)] p-4 hidden">
+    <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3"></div>
+    
+    <!-- Trip Summary -->
+    <div class="flex justify-between items-start mb-3">
+      <div>
+        <h3 id="dest-name" class="font-bold text-slate-900 text-base truncate max-w-[190px]">තෝරාගත් ස්ථානය</h3>
+        <p class="text-sm text-slate-600 mt-0.5">
+          <span id="trip-time" class="font-bold text-emerald-600">-- min</span> 
+          (<span id="trip-dist">-- km</span>)
+        </p>
+        <p class="text-xs text-amber-700 font-semibold mt-0.5">
+          Waiting: <span id="wait-time-display">00:00</span> (Rs. <span id="wait-cost-display">0</span>)
+        </p>
+      </div>
+      <div class="text-right bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">
+        <div class="text-[10px] font-bold text-amber-700 uppercase">මුළු ගාණ (Total)</div>
+        <div id="total-fare" class="text-lg font-black text-amber-900">Rs. 0</div>
+      </div>
     </div>
 
-    <!-- TOP BAR: Search & Destination Input -->
-    <div class="fixed top-3 left-3 right-3 z-[500] max-w-lg mx-auto">
-        <div class="glass-panel rounded-2xl p-2 transition-all">
-            <div class="flex items-center gap-2">
-                <!-- App Badge -->
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-sky-500/20">
-                    <i class="fa-solid fa-location-arrow text-white text-base"></i>
-                </div>
-
-                <!-- Search Input -->
-                <div class="relative flex-1">
-                    <input 
-                        type="text" 
-                        id="search-input" 
-                        placeholder="ගමනාන්තය සොයන්න (Search place in SL)..." 
-                        class="w-full bg-slate-800/70 text-white placeholder-slate-400 text-sm rounded-xl pl-3 pr-9 py-2.5 outline-none border border-slate-700/60 focus:border-sky-400 transition"
-                        autocomplete="off"
-                    />
-                    <button id="clear-search-btn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
-
-                <!-- Search Action Button -->
-                <button id="search-btn" class="w-10 h-10 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 transition flex items-center justify-center shrink-0 text-white shadow-md">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                </button>
-            </div>
-
-            <!-- Search Results Dropdown -->
-            <div id="search-results" class="hidden mt-2 max-h-60 overflow-y-auto no-scrollbar border-t border-slate-700/60 pt-1 space-y-1">
-                <!-- Results injected here -->
-            </div>
+    <!-- Rates Configuration (Toggleable for clean look) -->
+    <details class="bg-slate-50 rounded-xl border border-slate-200 mb-3 text-xs">
+      <summary class="px-3 py-2 font-bold text-slate-700 cursor-pointer flex justify-between items-center">
+        <span><i class="fa-solid fa-sliders text-blue-600 mr-1"></i> ගාස්තු සැකසුම් (Rates & Waiting)</span>
+        <i class="fa-solid fa-chevron-down text-slate-400"></i>
+      </summary>
+      <div class="p-3 pt-1 grid grid-cols-3 gap-2 border-t border-slate-200">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Start (LKR)</label>
+          <input id="base-fee-input" type="number" value="100" min="0" class="w-full text-center font-bold bg-white border border-slate-300 rounded-lg py-1 outline-none focus:border-blue-500" />
         </div>
-
-        <!-- Quick Hint Badge -->
-        <div id="map-hint" class="mt-2 flex justify-center">
-            <div class="bg-slate-900/75 backdrop-blur-md text-[11px] text-slate-300 px-3 py-1 rounded-full border border-slate-700/50 flex items-center gap-1.5">
-                <i class="fa-solid fa-hand-pointer text-sky-400"></i>
-                <span>Tap anywhere on the map to set destination</span>
-            </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">1 km (LKR)</label>
+          <input id="rate-input" type="number" value="120" min="0" class="w-full text-center font-bold bg-white border border-slate-300 rounded-lg py-1 outline-none focus:border-blue-500" />
         </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Wait/min (LKR)</label>
+          <input id="wait-rate-input" type="number" value="15" min="0" class="w-full text-center font-bold bg-white border border-slate-300 rounded-lg py-1 outline-none focus:border-blue-500" />
+        </div>
+      </div>
+    </details>
+
+    <!-- Action Buttons -->
+    <div class="flex gap-2">
+      <button id="btn-start-nav" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-full shadow-md flex items-center justify-center gap-2 active:scale-95 transition">
+        <i class="fa-solid fa-location-arrow"></i> Start
+      </button>
+      <button id="btn-stop-nav" class="hidden flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-full shadow-md flex items-center justify-center gap-2 active:scale-95 transition">
+        <i class="fa-solid fa-stop"></i> නවත්වන්න (Exit)
+      </button>
+      <button id="btn-cancel-route" class="bg-slate-200 text-slate-700 font-bold px-4 py-3 rounded-full active:scale-95 transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
     </div>
+  </div>
 
-    <!-- LEFT FLOATING: Live Speedometer -->
-    <div class="fixed left-3 bottom-44 sm:bottom-36 z-[450]">
-        <div class="glass-panel rounded-2xl w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center border border-slate-700/60">
-            <span id="speed-value" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-none">0</span>
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-400 mt-1">km/h</span>
-            <div id="gps-status-dot" class="flex items-center gap-1 mt-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                <span id="gps-status-text" class="text-[9px] text-slate-400 font-medium">IDLE</span>
-            </div>
-        </div>
-    </div>
+  <script>
+    const map = L.map('map').setView([7.2513, 80.4466], 13);
 
-    <!-- RIGHT FLOATING: Map Action Buttons -->
-    <div class="fixed right-3 bottom-44 sm:bottom-36 z-[450] flex flex-col gap-2.5">
-        <!-- My Location / Follow Me -->
-        <button id="my-location-btn" title="My Location / Follow Me" class="glass-panel w-12 h-12 rounded-2xl flex items-center justify-center text-sky-400 hover:bg-slate-800 active:scale-95 transition border border-slate-700/60">
-            <i class="fa-solid fa-crosshairs text-lg"></i>
-        </button>
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
 
-        <!-- Simulate Drive (Demo Mode) -->
-        <button id="simulate-btn" title="Simulate Drive (Demo)" class="glass-panel w-12 h-12 rounded-2xl flex flex-col items-center justify-center text-emerald-400 hover:bg-slate-800 active:scale-95 transition border border-slate-700/60">
-            <i class="fa-solid fa-play text-sm"></i>
-            <span class="text-[8px] font-bold mt-0.5 uppercase">Demo</span>
-        </button>
+    let userLatLng = [7.2513, 80.4466];
+    let destLatLng = null;
+    let routeLayer = null;
+    let destMarker = null;
+    let routeSteps = [];
+    let currentDistKm = 0;
+    let isNavigating = false;
+    let watchId = null;
 
-        <!-- Toggle Fare Estimator -->
-        <button id="toggle-fare-btn" title="Hire Fare Estimator" class="glass-panel w-12 h-12 rounded-2xl flex flex-col items-center justify-center text-amber-400 hover:bg-slate-800 active:scale-95 transition border border-slate-700/60">
-            <i class="fa-solid fa-calculator text-sm"></i>
-            <span class="text-[8px] font-bold mt-0.5 uppercase">Fare</span>
-        </button>
-    </div>
+    // Waiting Time Variables
+    let waitingSeconds = 0;
+    let isWaitingManual = false;
+    let isWaitingAuto = false;
+    let waitingInterval = null;
 
-    <!-- COLLAPSIBLE: Hire Fare Estimator Mini-Card -->
-    <div id="fare-card" class="hidden fixed right-16 bottom-44 sm:bottom-36 z-[460] w-64 glass-panel rounded-2xl p-3.5 border border-amber-500/30">
-        <div class="flex items-center justify-between mb-2.5">
-            <div class="flex items-center gap-2">
-                <i class="fa-solid fa-taxi text-amber-400"></i>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-white">Hire Fare Estimator</h3>
-            </div>
-            <button id="close-fare-btn" class="text-slate-400 hover:text-white text-xs p-1">
-                <i class="fa-solid fa-xmark"></i>
-            </button>
-        </div>
-        
-        <div class="space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-                <label for="rate-input" class="text-xs text-slate-300">Rate (LKR / km)</label>
-                <input 
-                    type="number" 
-                    id="rate-input" 
-                    value="120" 
-                    min="10" 
-                    step="5"
-                    class="w-24 bg-slate-800/90 text-right text-sm font-bold text-amber-400 rounded-lg px-2 py-1 border border-slate-600 focus:border-amber-400 outline-none"
-                />
-            </div>
+    const userIcon = L.divIcon({
+      className: 'user-dot',
+      html: `<div style="width:18px;height:18px;background:#1a73e8;border:3px solid white;border-radius:50%;box-shadow:0 0 10px rgba(26,115,232,0.8);"></div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+    const userMarker = L.marker(userLatLng, { icon: userIcon }).addTo(map);
 
-            <div class="flex items-center justify-between text-xs border-t border-slate-700/60 pt-2">
-                <span class="text-slate-400">Route Distance:</span>
-                <span id="fare-distance" class="font-semibold text-white">0.0 km</span>
-            </div>
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(pos => {
+        userLatLng = [pos.coords.latitude, pos.coords.longitude];
+        userMarker.setLatLng(userLatLng);
+        map.setView(userLatLng, 15);
+      }, () => {}, { enableHighAccuracy: true });
+    }
 
-            <div class="flex items-center justify-between bg-amber-500/10 rounded-xl p-2 border border-amber-500/20">
-                <span class="text-xs font-medium text-amber-200">Est. Hire Fare:</span>
-                <span id="fare-total" class="text-base font-extrabold text-amber-400">LKR 0</span>
-            </div>
-        </div>
-    </div>
+    document.getElementById('btn-my-loc').onclick = () => {
+      map.setView(userLatLng, 16, { animate: true });
+    };
 
-    <!-- BOTTOM PANEL: Navigation Summary & Controls -->
-    <div class="fixed bottom-3 left-3 right-3 z-[500] max-w-lg mx-auto">
-        <div class="glass-panel rounded-3xl p-4 border border-slate-700/60">
-            
-            <!-- Route Info (Distance, Time, Fare Pill) -->
-            <div class="flex items-center justify-between gap-3 mb-3">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="flex flex-col">
-                        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Distance (දුර)</span>
-                        <span id="route-distance" class="text-lg sm:text-xl font-extrabold text-white">-- km</span>
-                    </div>
-                    <div class="h-8 w-px bg-slate-700/80"></div>
-                    <div class="flex flex-col">
-                        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Est. Time (වෙලාව)</span>
-                        <span id="route-time" class="text-lg sm:text-xl font-extrabold text-emerald-400">-- min</span>
-                    </div>
-                </div>
+    // Format seconds to MM:SS
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
 
-                <!-- Mini Fare Pill -->
-                <div id="bottom-fare-pill" class="hidden sm:flex flex-col items-end bg-slate-800/80 px-3 py-1.5 rounded-xl border border-amber-500/20">
-                    <span class="text-[9px] uppercase tracking-wider text-amber-300/80 font-semibold">Est. Fare</span>
-                    <span id="bottom-fare-value" class="text-sm font-bold text-amber-400">LKR 0</span>
-                </div>
-            </div>
+    // Distance between two lat/lng points in meters
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
 
-            <!-- Destination Label -->
-            <div id="dest-label-container" class="hidden mb-3 flex items-center gap-2 text-xs text-slate-300 bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/50">
-                <i class="fa-solid fa-location-dot text-rose-400 shrink-0"></i>
-                <span id="dest-label" class="truncate font-medium">Destination selected</span>
-            </div>
+    // Update Waiting Time UI & Fare
+    function updateFare() {
+      const baseFee = parseFloat(document.getElementById('base-fee-input').value) || 0;
+      const ratePerKm = parseFloat(document.getElementById('rate-input').value) || 0;
+      const waitRatePerMin = parseFloat(document.getElementById('wait-rate-input').value) || 0;
 
-            <!-- Action Buttons -->
-            <div class="grid grid-cols-2 gap-2.5">
-                <button id="nav-toggle-btn" class="py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-[0.98] transition text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-500/25">
-                    <i id="nav-btn-icon" class="fa-solid fa-navigation"></i>
-                    <span id="nav-btn-text">Start GPS</span>
-                </button>
+      const waitCost = Math.round((waitingSeconds / 60) * waitRatePerMin);
+      const distCost = Math.round(currentDistKm * ratePerKm);
+      const total = baseFee + distCost + waitCost;
 
-                <button id="clear-route-btn" class="py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] transition text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 border border-slate-600/60">
-                    <i class="fa-solid fa-trash-can text-rose-400"></i>
-                    <span>Clear Route</span>
-                </button>
-            </div>
-        </div>
-    </div>
+      const timeStr = formatTime(waitingSeconds);
+      document.getElementById('wait-time-display').textContent = timeStr;
+      document.getElementById('wait-btn-text').textContent = `Wait: ${timeStr}`;
+      document.getElementById('wait-cost-display').textContent = waitCost.toLocaleString();
+      document.getElementById('total-fare').textContent = `Rs. ${total.toLocaleString()}`;
+    }
 
-    <script>
-        /**
-         * LankaGPS Navigation Web App
-         * Uses Leaflet + OpenStreetMap + Nominatim Geocoding + OSRM Routing
-         * 100% Free, No API Keys Required.
-         */
+    ['base-fee-input', 'rate-input', 'wait-rate-input'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateFare);
+    });
 
-        // Default center: Mawanella, Sri Lanka
-        const DEFAULT_CENTER = [7.2513, 80.4464];
+    // Manual Wait toggle button
+    document.getElementById('btn-toggle-wait').onclick = () => {
+      isWaitingManual = !isWaitingManual;
+      const btn = document.getElementById('btn-toggle-wait');
+      if (isWaitingManual) {
+        btn.classList.remove('bg-amber-500');
+        btn.classList.add('bg-red-600');
+      } else {
+        btn.classList.remove('bg-red-600');
+        btn.classList.add('bg-amber-500');
+      }
+    };
 
-        // App State
-        let map;
-        let userMarker = null;
-        let accuracyCircle = null;
-        let destMarker = null;
-        let routeLayer = null;
+    // Search Sri Lanka locations
+    const searchInput = document.getElementById('search-input');
+    const searchResults = document.getElementById('search-results');
+    const clearSearch = document.getElementById('clear-search');
+    let searchTimeout;
 
-        let currentPos = [...DEFAULT_CENTER];
-        let destPos = null;
-        let routeCoordinates = [];
-        let routeDistanceKm = 0;
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim();
+      clearSearch.classList.toggle('hidden', !q);
+      clearTimeout(searchTimeout);
+      if (q.length < 3) { searchResults.classList.add('hidden'); return; }
 
-        let watchId = null;
-        let isNavigating = false;
-        let followUser = true;
-        let isSimulating = false;
-        let simInterval = null;
-        let simIndex = 0;
-
-        // UI Elements
-        const speedEl = document.getElementById('speed-value');
-        const gpsStatusDot = document.getElementById('gps-status-dot').querySelector('span');
-        const gpsStatusText = document.getElementById('gps-status-text');
-        const routeDistEl = document.getElementById('route-distance');
-        const routeTimeEl = document.getElementById('route-time');
-        const destLabelContainer = document.getElementById('dest-label-container');
-        const destLabelEl = document.getElementById('dest-label');
-        const searchInput = document.getElementById('search-input');
-        const searchResults = document.getElementById('search-results');
-        const clearSearchBtn = document.getElementById('clear-search-btn');
-        const navBtnText = document.getElementById('nav-btn-text');
-        const navBtnIcon = document.getElementById('nav-btn-icon');
-        const navToggleBtn = document.getElementById('nav-toggle-btn');
-        const simulateBtn = document.getElementById('simulate-btn');
-        const fareCard = document.getElementById('fare-card');
-        const rateInput = document.getElementById('rate-input');
-        const fareDistanceEl = document.getElementById('fare-distance');
-        const fareTotalEl = document.getElementById('fare-total');
-        const bottomFareValue = document.getElementById('bottom-fare-value');
-
-        // Custom Toast Notification Helper
-        let toastTimeout;
-        function showToast(message, iconClass = 'fa-circle-info', colorClass = 'text-sky-400') {
-            const toast = document.getElementById('toast');
-            const icon = document.getElementById('toast-icon');
-            const msg = document.getElementById('toast-message');
-            
-            icon.className = `fa-solid ${iconClass} ${colorClass}`;
-            msg.textContent = message;
-            
-            toast.classList.remove('opacity-0', '-translate-y-2');
-            toast.classList.add('opacity-100', 'translate-y-0');
-            
-            clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => {
-                toast.classList.remove('opacity-100', 'translate-y-0');
-                toast.classList.add('opacity-0', '-translate-y-2');
-            }, 3000);
+      searchTimeout = setTimeout(async () => {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=lk&q=${encodeURIComponent(q)}&limit=6`);
+        const data = await res.json();
+        searchResults.innerHTML = '';
+        if (data.length === 0) {
+          searchResults.innerHTML = '<div class="p-3 text-sm text-slate-500">ලොකේෂන් එක හමු වුණේ නැහැ</div>';
+        } else {
+          data.forEach(place => {
+            const div = document.createElement('div');
+            div.className = 'p-3 hover:bg-slate-100 cursor-pointer text-sm text-slate-800 flex items-center gap-2';
+            div.innerHTML = `<i class="fa-solid fa-location-dot text-slate-400"></i> <span class="truncate">${place.display_name}</span>`;
+            div.onclick = () => {
+              const lat = parseFloat(place.lat);
+              const lon = parseFloat(place.lon);
+              searchResults.classList.add('hidden');
+              searchInput.value = place.display_name.split(',')[0];
+              setDestination(lat, lon, place.display_name.split(',')[0]);
+            };
+            searchResults.appendChild(div);
+          });
         }
+        searchResults.classList.remove('hidden');
+      }, 400);
+    });
 
-        // Initialize Map
-        function initMap() {
-            map = L.map('map', {
-                zoomControl: false,
-                attributionControl: true
-            }).setView(DEFAULT_CENTER, 13);
+    clearSearch.onclick = () => {
+      searchInput.value = '';
+      clearSearch.classList.add('hidden');
+      searchResults.classList.add('hidden');
+    };
 
-            // OpenStreetMap free tiles
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '&copy; OpenStreetMap'
-            }).addTo(map);
+    map.on('click', (e) => {
+      if (isNavigating) return;
+      setDestination(e.latlng.lat, e.latlng.lng, 'සිතියමේ තෝරාගත් තැන');
+    });
 
-            // Create initial pulsing user marker at default center
-            const userIcon = L.divIcon({
-                className: 'custom-gps-icon',
-                html: '<div class="gps-marker-container"><div class="gps-pulse"></div><div class="gps-dot"></div></div>',
-                iconSize: [24, 24],
-                iconAnchor: [12, 12]
-            });
+    // Draw Route & Get Turn-by-Turn Steps
+    async function setDestination(lat, lon, name) {
+      destLatLng = [lat, lon];
+      if (destMarker) map.removeLayer(destMarker);
+      destMarker = L.marker(destLatLng).addTo(map);
 
-            userMarker = L.marker(DEFAULT_CENTER, { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+      document.getElementById('dest-name').textContent = name;
+      document.getElementById('bottom-sheet').classList.remove('hidden');
 
-            // Stop following if user manually drags the map
-            map.on('dragstart', () => {
-                followUser = false;
-            });
+      const url = `https://router.project-osrm.org/route/v1/driving/${userLatLng[1]},${userLatLng[0]};${lon},${lat}?overview=full&geometries=geojson&steps=true`;
+      const res = await fetch(url);
+      const data = await res.json();
 
-            // Allow tapping/clicking directly on the map to set destination
-            map.on('click', (e) => {
-                const { lat, lng } = e.latlng;
-                setDestination([lat, lng], `Pinned Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-                document.getElementById('map-hint').classList.add('hidden');
-            });
+      if (data.routes && data.routes.length > 0) {
+        const route = data.routes[0];
+        routeSteps = route.legs[0].steps || [];
+        if (routeLayer) map.removeLayer(routeLayer);
+
+        const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+        routeLayer = L.polyline(coords, { color: '#1a73e8', weight: 6, opacity: 0.9 }).addTo(map);
+        map.fitBounds(routeLayer.getBounds(), { padding: [60, 60] });
+
+        currentDistKm = route.distance / 1000;
+        const mins = Math.round(route.duration / 60);
+
+        document.getElementById('trip-dist').textContent = `${currentDistKm.toFixed(1)} km`;
+        document.getElementById('trip-time').textContent = mins >= 60 ? `${Math.floor(mins/60)}h ${mins%60}m` : `${mins} min`;
+        updateTurnBanner();
+        updateFare();
+      }
+    }
+
+    // Update Google Maps style Turn-by-Turn banner based on live location
+    function updateTurnBanner() {
+      if (routeSteps.length === 0) return;
+      let nextStep = routeSteps[0];
+      let minDist = Infinity;
+
+      for (const step of routeSteps) {
+        const [sLon, sLat] = step.maneuver.location;
+        const d = getDistanceMeters(userLatLng[0], userLatLng[1], sLat, sLon);
+        if (d < minDist && d > 15) {
+          minDist = d;
+          nextStep = step;
         }
+      }
 
-        // Update GPS Marker Position & Speedometer
-        function updateUserPosition(lat, lng, accuracy = 0, speedKmh = null) {
-            currentPos = [lat, lng];
-            userMarker.setLatLng(currentPos);
+      const mod = nextStep.maneuver.modifier || '';
+      const street = nextStep.name ? ` → ${nextStep.name}` : '';
+      const iconEl = document.getElementById('nav-turn-icon');
+      let instr = 'කෙලින්ම යන්න';
 
-            if (accuracy > 0) {
-                if (!accuracyCircle) {
-                    accuracyCircle = L.circle(currentPos, {
-                        radius: accuracy,
-                        color: '#38bdf8',
-                        fillColor: '#38bdf8',
-                        fillOpacity: 0.12,
-                        weight: 1
-                    }).addTo(map);
-                } else {
-                    accuracyCircle.setLatLng(currentPos);
-                    accuracyCircle.setRadius(accuracy);
-                }
-            }
+      if (mod.includes('left')) {
+        iconEl.className = 'fa-solid fa-arrow-turn-left text-3xl w-8 text-center';
+        instr = 'වමට හැරෙන්න' + street;
+      } else if (mod.includes('right')) {
+        iconEl.className = 'fa-solid fa-arrow-turn-right text-3xl w-8 text-center';
+        instr = 'දකුණට හැරෙන්න' + street;
+      } else if (nextStep.maneuver.type === 'arrive') {
+        iconEl.className = 'fa-solid fa-flag-checkered text-3xl w-8 text-center';
+        instr = 'ඔබ ගමනාන්තයට ළඟා විය';
+      } else {
+        iconEl.className = 'fa-solid fa-arrow-up text-3xl w-8 text-center';
+        instr = 'කෙලින්ම යන්න' + street;
+      }
 
-            if (speedKmh !== null && !isNaN(speedKmh)) {
-                speedEl.textContent = Math.max(0, Math.round(speedKmh));
-            }
+      document.getElementById('nav-instruction').textContent = instr;
+      document.getElementById('nav-next-dist').textContent = minDist < Infinity ? `${Math.round(minDist)} m ඉදිරියෙන්` : 'GPS සක්‍රියයි...';
+    }
 
-            if (followUser) {
-                map.panTo(currentPos, { animate: true, duration: 0.5 });
-            }
+    // START Navigation Mode
+    document.getElementById('btn-start-nav').onclick = () => {
+      isNavigating = true;
+      document.getElementById('top-search-bar').classList.add('hidden');
+      document.getElementById('nav-top-banner').classList.remove('hidden');
+      document.getElementById('nav-badges').classList.remove('hidden');
+      document.getElementById('btn-start-nav').classList.add('hidden');
+      document.getElementById('btn-stop-nav').classList.remove('hidden');
+
+      map.setView(userLatLng, 18, { animate: true });
+
+      // Start Waiting Time Checker (Runs every 1 second)
+      if (waitingInterval) clearInterval(waitingInterval);
+      waitingInterval = setInterval(() => {
+        if (isWaitingManual || isWaitingAuto) {
+          waitingSeconds++;
+          updateFare();
         }
+      }, 1000);
 
-        // Set GPS Status indicator
-        function setGpsStatus(state) {
-            if (state === 'LIVE') {
-                gpsStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
-                gpsStatusText.textContent = 'LIVE';
-                gpsStatusText.className = 'text-[9px] text-emerald-400 font-bold';
-            } else if (state === 'DEMO') {
-                gpsStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping';
-                gpsStatusText.textContent = 'DEMO';
-                gpsStatusText.className = 'text-[9px] text-sky-400 font-bold';
-            } else {
-                gpsStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
-                gpsStatusText.textContent = 'IDLE';
-                gpsStatusText.className = 'text-[9px] text-slate-400 font-medium';
-            }
-        }
+      if (navigator.geolocation) {
+        watchId = navigator.geolocation.watchPosition(pos => {
+          userLatLng = [pos.coords.latitude, pos.coords.longitude];
+          userMarker.setLatLng(userLatLng);
+          map.setView(userLatLng, 18, { animate: true });
 
-        // Start / Stop Live Browser GPS
-        function toggleNavigation() {
-            if (isSimulating) stopSimulation();
+          const speedKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
+          document.getElementById('speed-val').textContent = speedKmh;
 
-            if (!isNavigating) {
-                if (!navigator.geolocation) {
-                    showToast('GPS not supported on this browser. Try Demo mode!', 'fa-triangle-exclamation', 'text-amber-400');
-                    return;
-                }
+          // Auto-detect waiting if speed < 3 km/h
+          isWaitingAuto = speedKmh < 3;
 
-                showToast('Acquiring live GPS signal...', 'fa-satellite-dish', 'text-sky-400');
-                isNavigating = true;
-                followUser = true;
-                navBtnText.textContent = 'Stop GPS';
-                navBtnIcon.className = 'fa-solid fa-stop';
-                navToggleBtn.classList.replace('from-sky-500', 'from-rose-500');
-                navToggleBtn.classList.replace('to-blue-600', 'to-red-600');
+          updateTurnBanner();
+        }, err => console.log(err), { enableHighAccuracy: true, maximumAge: 1000 });
+      }
+    };
 
-                watchId = navigator.geolocation.watchPosition(
-                    (position) => {
-                        const { latitude, longitude, accuracy, speed } = position.coords;
-                        // speed from browser is m/s; convert to km/h
-                        const speedKmh = speed !== null ? speed * 3.6 : 0;
-                        updateUserPosition(latitude, longitude, accuracy, speedKmh);
-                        setGpsStatus('LIVE');
+    // STOP Navigation Mode
+    document.getElementById('btn-stop-nav').onclick = () => {
+      isNavigating = false;
+      isWaitingAuto = false;
+      isWaitingManual = false;
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      if (waitingInterval) clearInterval(waitingInterval);
+      document.getElementById('top-search-bar').classList.remove('hidden');
+      document.getElementById('nav-top-banner').classList.add('hidden');
+      document.getElementById('nav-badges').classList.add('hidden');
+      document.getElementById('btn-start-nav').classList.remove('hidden');
+      document.getElementById('btn-stop-nav').classList.add('hidden');
+      document.getElementById('speed-val').textContent = '0';
+    };
 
-                        // Recalculate route if destination is already set
-                        if (destPos && !routeLayer) {
-                            calculateRoute(currentPos, destPos);
-                        }
-                    },
-                    (error) => {
-                        console.warn('Geolocation error:', error);
-                        showToast('GPS permission denied or unavailable. Use Demo!', 'fa-circle-exclamation', 'text-rose-400');
-                        stopNavigation();
-                    },
-                    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
-                );
-            } else {
-                stopNavigation();
-            }
-        }
-
-        function stopNavigation() {
-            if (watchId !== null) {
-                navigator.geolocation.clearWatch(watchId);
-                watchId = null;
-            }
-            isNavigating = false;
-            setGpsStatus('IDLE');
-            speedEl.textContent = '0';
-            navBtnText.textContent = 'Start GPS';
-            navBtnIcon.className = 'fa-solid fa-navigation';
-            navToggleBtn.classList.replace('from-rose-500', 'from-sky-500');
-            navToggleBtn.classList.replace('to-red-600', 'to-blue-600');
-        }
-
-        // Set Destination Pin & Calculate Route
-        function setDestination(coords, label) {
-            destPos = coords;
-
-            const destIcon = L.divIcon({
-                className: 'custom-dest-icon',
-                html: '<div class="text-rose-500 text-3xl drop-shadow-[0_4px_8px_rgba(0,0,0,0.6)] -mt-8 -ml-3"><i class="fa-solid fa-location-dot"></i></div>',
-                iconSize: [24, 32],
-                iconAnchor: [12, 32]
-            });
-
-            if (destMarker) {
-                destMarker.setLatLng(coords);
-            } else {
-                destMarker = L.marker(coords, { icon: destIcon }).addTo(map);
-            }
-
-            destLabelEl.textContent = label;
-            destLabelContainer.classList.remove('hidden');
-
-            calculateRoute(currentPos, destPos);
-        }
-
-        // Fetch Driving Route from Free OSRM API
-        async function calculateRoute(start, end) {
-            showToast('Calculating best route...', 'fa-route', 'text-sky-400');
-            try {
-                // OSRM expects longitude,latitude order
-                const url = `https://router.project-osrm.org/route/v1/driving/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson`;
-                const res = await fetch(url);
-                const data = await res.json();
-
-                if (!data.routes || data.routes.length === 0) {
-                    showToast('No driving route found.', 'fa-triangle-exclamation', 'text-amber-400');
-                    return;
-                }
-
-                const route = data.routes[0];
-                routeDistanceKm = route.distance / 1000;
-                const durationMin = Math.round(route.duration / 60);
-
-                // Convert GeoJSON [lng, lat] to Leaflet [lat, lng]
-                routeCoordinates = route.geometry.coordinates.map(c => [c[1], c[0]]);
-
-                if (routeLayer) {
-                    map.removeLayer(routeLayer);
-                }
-
-                routeLayer = L.polyline(routeCoordinates, {
-                    color: '#38bdf8',
-                    weight: 6,
-                    opacity: 0.9,
-                    lineCap: 'round',
-                    lineJoin: 'round'
-                }).addTo(map);
-
-                // Fit map bounds to show full route
-                map.fitBounds(routeLayer.getBounds(), { padding: [70, 70] });
-
-                // Update UI Distance & Time
-                routeDistEl.textContent = `${routeDistanceKm.toFixed(1)} km`;
-                if (durationMin >= 60) {
-                    const hrs = Math.floor(durationMin / 60);
-                    const mins = durationMin % 60;
-                    routeTimeEl.textContent = `${hrs}h ${mins}m`;
-                } else {
-                    routeTimeEl.textContent = `${durationMin} min`;
-                }
-
-                updateFareEstimator();
-                showToast(`Route ready: ${routeDistanceKm.toFixed(1)} km`, 'fa-check-circle', 'text-emerald-400');
-            } catch (err) {
-                console.error('Routing error:', err);
-                showToast('Could not fetch route. Check internet.', 'fa-wifi', 'text-rose-400');
-            }
-        }
-
-        // Update Hire Fare Estimator
-        function updateFareEstimator() {
-            const rate = parseFloat(rateInput.value) || 0;
-            const total = Math.round(routeDistanceKm * rate);
-            fareDistanceEl.textContent = `${routeDistanceKm.toFixed(1)} km`;
-            const formatted = `LKR ${total.toLocaleString('en-LK')}`;
-            fareTotalEl.textContent = formatted;
-            bottomFareValue.textContent = formatted;
-        }
-
-        // Clear Route
-        function clearRoute() {
-            if (isSimulating) stopSimulation();
-            if (routeLayer) {
-                map.removeLayer(routeLayer);
-                routeLayer = null;
-            }
-            if (destMarker) {
-                map.removeLayer(destMarker);
-                destMarker = null;
-            }
-            destPos = null;
-            routeCoordinates = [];
-            routeDistanceKm = 0;
-            routeDistEl.textContent = '-- km';
-            routeTimeEl.textContent = '-- min';
-            destLabelContainer.classList.add('hidden');
-            updateFareEstimator();
-            showToast('Route cleared', 'fa-broom', 'text-slate-300');
-        }
-
-        // Demo / Simulate Drive along Route
-        function toggleSimulation() {
-            if (isSimulating) {
-                stopSimulation();
-                return;
-            }
-
-            if (isNavigating) stopNavigation();
-
-            // If no route is set, create a quick sample route around Mawanella -> Kandy
-            if (routeCoordinates.length === 0) {
-                showToast('Setting sample route: Mawanella to Kandy...', 'fa-car-side', 'text-emerald-400');
-                setDestination([7.2906, 80.6337], 'Kandy City Center (Sample)');
-                setTimeout(() => {
-                    if (routeCoordinates.length > 0) startSimLoop();
-                }, 1500);
-                return;
-            }
-
-            startSimLoop();
-        }
-
-        function startSimLoop() {
-            isSimulating = true;
-            followUser = true;
-            simIndex = 0;
-            setGpsStatus('DEMO');
-            simulateBtn.classList.add('bg-emerald-500/30', 'border-emerald-400');
-            showToast('Demo driving simulation started!', 'fa-car', 'text-emerald-400');
-
-            simInterval = setInterval(() => {
-                if (simIndex >= routeCoordinates.length) {
-                    stopSimulation();
-                    showToast('Arrived at destination!', 'fa-flag-checkered', 'text-emerald-400');
-                    return;
-                }
-                const pt = routeCoordinates[simIndex];
-                const fakeSpeed = 38 + Math.floor(Math.random() * 24); // 38 - 62 km/h
-                updateUserPosition(pt[0], pt[1], 10, fakeSpeed);
-                // Step slightly faster for long routes
-                simIndex += Math.max(1, Math.floor(routeCoordinates.length / 120));
-            }, 400);
-        }
-
-        function stopSimulation() {
-            clearInterval(simInterval);
-            simInterval = null;
-            isSimulating = false;
-            setGpsStatus('IDLE');
-            speedEl.textContent = '0';
-            simulateBtn.classList.remove('bg-emerald-500/30', 'border-emerald-400');
-        }
-
-        // Geocoding Search (Nominatim OpenStreetMap - Prioritized for Sri Lanka)
-        let searchDebounce;
-        async function searchPlaces(query) {
-            if (!query || query.trim().length < 2) {
-                searchResults.classList.add('hidden');
-                return;
-            }
-            try {
-                const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=lk&limit=5`;
-                const res = await fetch(url, {
-                    headers: { 'Accept-Language': 'en' }
-                });
-                const results = await res.json();
-
-                searchResults.innerHTML = '';
-                if (!results || results.length === 0) {
-                    searchResults.innerHTML = '<div class="p-3 text-xs text-slate-400 text-center">No places found in Sri Lanka.</div>';
-                    searchResults.classList.remove('hidden');
-                    return;
-                }
-
-                results.forEach(item => {
-                    const div = document.createElement('button');
-                    div.className = 'w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-800/90 transition flex items-start gap-2.5 border border-transparent hover:border-slate-700';
-                    const nameParts = item.display_name.split(',');
-                    const title = nameParts[0];
-                    const sub = nameParts.slice(1, 3).join(',');
-                    
-                    div.innerHTML = `
-                        <i class="fa-solid fa-location-dot text-sky-400 mt-1 text-xs shrink-0"></i>
-                        <div class="min-w-0">
-                            <div class="text-sm font-semibold text-white truncate">${title}</div>
-                            <div class="text-[11px] text-slate-400 truncate">${sub}</div>
-                        </div>
-                    `;
-                    div.addEventListener('click', () => {
-                        const lat = parseFloat(item.lat);
-                        const lng = parseFloat(item.lon);
-                        searchInput.value = title;
-                        searchResults.classList.add('hidden');
-                        document.getElementById('map-hint').classList.add('hidden');
-                        setDestination([lat, lng], item.display_name);
-                    });
-                    searchResults.appendChild(div);
-                });
-
-                searchResults.classList.remove('hidden');
-            } catch (err) {
-                console.error('Search error:', err);
-            }
-        }
-
-        // Event Listeners
-        searchInput.addEventListener('input', (e) => {
-            const val = e.target.value;
-            clearSearchBtn.classList.toggle('hidden', val.length === 0);
-            clearTimeout(searchDebounce);
-            searchDebounce = setTimeout(() => searchPlaces(val), 450);
-        });
-
-        searchInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                searchPlaces(searchInput.value);
-            }
-        });
-
-        document.getElementById('search-btn').addEventListener('click', () => {
-            searchPlaces(searchInput.value);
-        });
-
-        clearSearchBtn.addEventListener('click', () => {
-            searchInput.value = '';
-            clearSearchBtn.classList.add('hidden');
-            searchResults.classList.add('hidden');
-            searchInput.focus();
-        });
-
-        navToggleBtn.addEventListener('click', toggleNavigation);
-        document.getElementById('clear-route-btn').addEventListener('click', clearRoute);
-        simulateBtn.addEventListener('click', toggleSimulation);
-
-        document.getElementById('my-location-btn').addEventListener('click', () => {
-            followUser = true;
-            map.flyTo(currentPos, 15, { duration: 0.8 });
-            showToast('Centered on your location', 'fa-crosshairs', 'text-sky-400');
-        });
-
-        document.getElementById('toggle-fare-btn').addEventListener('click', () => {
-            fareCard.classList.toggle('hidden');
-        });
-
-        document.getElementById('close-fare-btn').addEventListener('click', () => {
-            fareCard.classList.add('hidden');
-        });
-
-        rateInput.addEventListener('input', updateFareEstimator);
-
-        // Initialize App on Load
-        window.addEventListener('load', () => {
-            initMap();
-            updateFareEstimator();
-        });
-    </script>
-
-<script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js');
-  }
-</script>
-
+    // Cancel Route & Reset Waiting
+    document.getElementById('btn-cancel-route').onclick = () => {
+      if (isNavigating) document.getElementById('btn-stop-nav').click();
+      if (routeLayer) map.removeLayer(routeLayer);
+      if (destMarker) map.removeLayer(destMarker);
+      waitingSeconds = 0;
+      document.getElementById('bottom-sheet').classList.add('hidden');
+      searchInput.value = '';
+      clearSearch.classList.add('hidden');
+      updateFare();
+    };
+  </script>
 </body>
 </html>
