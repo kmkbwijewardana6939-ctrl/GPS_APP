@@ -73,6 +73,7 @@
         <div id="nav-next-dist" class="text-xs font-semibold text-blue-600 mt-0.5">GPS සක්‍රියයි...</div>
       </div>
       <div class="text-right shrink-0 pl-2 border-l border-slate-200">
+        <div id="nav-vehicle-label" class="text-[10px] font-bold text-blue-600 uppercase">Car</div>
         <div class="text-[10px] font-bold text-slate-400 uppercase">Trip Time</div>
         <div id="trip-timer-top" class="text-sm font-black text-slate-800">00:00</div>
       </div>
@@ -92,7 +93,7 @@
   </div>
 
   <!-- Speedometer & Waiting Button (Visible during active trip) -->
-  <div id="nav-badges" class="fixed left-3 bottom-[285px] z-[1000] flex items-center gap-2 hidden">
+  <div id="nav-badges" class="fixed left-3 bottom-[330px] z-[1000] flex items-center gap-2 hidden">
     <div class="bg-white rounded-full w-16 h-16 shadow-xl border border-slate-200 flex flex-col items-center justify-center">
       <span id="speed-val" class="text-xl font-black text-slate-900 leading-none">0</span>
       <span class="text-[9px] font-bold text-slate-400 uppercase">km/h</span>
@@ -107,6 +108,33 @@
   <!-- Bottom Sheet (Clean White Design) -->
   <div id="bottom-sheet" class="fixed bottom-0 left-0 right-0 z-[1000] max-w-md mx-auto bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] border-t border-slate-200 p-4 hidden">
     <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-3"></div>
+
+    <!-- Vehicle Selector -->
+    <div class="mb-3">
+      <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">වාහනය තෝරන්න (Vehicle)</div>
+      <div id="vehicle-picker" class="grid grid-cols-4 gap-1.5">
+        <button type="button" data-vehicle="tuk"
+                class="vehicle-btn py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition bg-white text-slate-700 border-slate-200">
+          <i class="fa-solid fa-taxi text-sm"></i>
+          <span>Tuk</span>
+        </button>
+        <button type="button" data-vehicle="car"
+                class="vehicle-btn py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition bg-blue-600 text-white border-blue-600 shadow-sm">
+          <i class="fa-solid fa-car text-sm"></i>
+          <span>Car</span>
+        </button>
+        <button type="button" data-vehicle="van"
+                class="vehicle-btn py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition bg-white text-slate-700 border-slate-200">
+          <i class="fa-solid fa-van-shuttle text-sm"></i>
+          <span>Van</span>
+        </button>
+        <button type="button" data-vehicle="suv"
+                class="vehicle-btn py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition bg-white text-slate-700 border-slate-200">
+          <i class="fa-solid fa-truck-pickup text-sm"></i>
+          <span>SUV</span>
+        </button>
+      </div>
+    </div>
 
     <!-- Header Row -->
     <div class="flex justify-between items-start gap-2 mb-3">
@@ -188,6 +216,15 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
+    // Vehicle rate presets (editable by user)
+    const VEHICLE_PRESETS = {
+      tuk: { label: 'Tuk', base: 80, perKm: 90, waitPerMin: 10 },
+      car: { label: 'Car', base: 100, perKm: 120, waitPerMin: 15 },
+      van: { label: 'Van', base: 200, perKm: 160, waitPerMin: 25 },
+      suv: { label: 'SUV', base: 250, perKm: 190, waitPerMin: 30 }
+    };
+    let selectedVehicle = 'car';
+
     // Initialize Map centered on Sri Lanka (Mawanella)
     const map = L.map('map', { zoomControl: false }).setView([7.2513, 80.4466], 13);
 
@@ -261,6 +298,27 @@
     document.getElementById('btn-my-loc').onclick = () => {
       map.setView(userLatLng, 16, { animate: true });
     };
+
+    // Vehicle Selection Handler
+    document.querySelectorAll('.vehicle-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.vehicle;
+        const preset = VEHICLE_PRESETS[key];
+        if (!preset) return;
+
+        selectedVehicle = key;
+        document.querySelectorAll('.vehicle-btn').forEach(b => {
+          b.className = 'vehicle-btn py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition bg-white text-slate-700 border-slate-200';
+        });
+        btn.className = 'vehicle-btn py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition bg-blue-600 text-white border-blue-600 shadow-sm';
+
+        document.getElementById('base-fee-input').value = preset.base;
+        document.getElementById('rate-input').value = preset.perKm;
+        document.getElementById('wait-rate-input').value = preset.waitPerMin;
+        document.getElementById('nav-vehicle-label').textContent = preset.label;
+        updateFare();
+      });
+    });
 
     function formatTime(sec) {
       const m = Math.floor(sec / 60).toString().padStart(2, '0');
