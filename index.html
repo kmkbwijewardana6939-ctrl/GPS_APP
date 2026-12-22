@@ -38,6 +38,12 @@
     #map.nav-bent {
       transform: scale(1.52) rotateX(24deg) rotate(var(--map-rot, 0deg));
     }
+    #bottom-sheet {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #bottom-sheet.minimized {
+      transform: translateY(calc(100% + 24px));
+    }
     .leaflet-control-zoom, .leaflet-control-attribution { display: none !important; }
     .search-results { max-height: 260px; overflow-y: auto; }
     .glass-white {
@@ -53,7 +59,7 @@
     <div id="map"></div>
   </div>
 
-  <!-- Top Search Bar (Clean White Google Maps Style) -->
+  <!-- Top Search Bar -->
   <div id="top-search-bar" class="fixed top-3 left-3 right-3 z-[1000] max-w-md mx-auto">
     <div class="glass-white rounded-full shadow-[0_4px_20px_rgba(0,0,0,0.12)] flex items-center px-4 py-3 gap-3 border border-slate-200/80">
       <i class="fa-solid fa-location-dot text-blue-600 text-lg"></i>
@@ -109,7 +115,7 @@
   </div>
 
   <!-- Speedometer & Waiting Button -->
-  <div id="nav-badges" class="fixed left-3 bottom-[330px] z-[1000] flex items-center gap-2 hidden">
+  <div id="nav-badges" class="fixed left-3 bottom-24 z-[1000] flex items-center gap-2 hidden transition-all duration-200">
     <div class="bg-white rounded-full w-16 h-16 shadow-xl border border-slate-200 flex flex-col items-center justify-center">
       <span id="speed-val" class="text-xl font-black text-slate-900 leading-none">0</span>
       <span class="text-[9px] font-bold text-slate-400 uppercase">km/h</span>
@@ -121,9 +127,38 @@
     </button>
   </div>
 
+  <!-- Minimized Floating Pill (Shown when Bottom Sheet is hidden) -->
+  <div id="mini-meter-bar" class="fixed bottom-4 left-3 right-3 z-[1001] max-w-md mx-auto hidden">
+    <div class="glass-white rounded-full shadow-[0_8px_28px_rgba(0,0,0,0.18)] border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
+      <button id="btn-expand-sheet" class="flex items-center gap-2.5 text-left flex-1 min-w-0">
+        <span class="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-chevron-up text-sm"></i>
+        </span>
+        <div class="min-w-0">
+          <div id="mini-total-fare" class="text-sm font-black text-blue-700 leading-tight truncate">Rs. 0</div>
+          <div id="mini-sub" class="text-[10px] font-semibold text-slate-500 truncate">Meter පෙන්වන්න</div>
+        </div>
+      </button>
+      <button id="btn-mini-stop" class="hidden bg-red-600 text-white text-xs font-bold px-3.5 py-2 rounded-full active:scale-95 transition shrink-0">
+        Exit
+      </button>
+    </div>
+  </div>
+
   <!-- Bottom Sheet -->
   <div id="bottom-sheet" class="fixed bottom-0 left-0 right-0 z-[1000] max-w-md mx-auto bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] border-t border-slate-200 p-4 hidden">
-    <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-3"></div>
+    <!-- Drag/Tap Handle + Hide Button -->
+    <div class="flex items-center justify-between mb-2">
+      <div class="w-8"></div>
+      <button id="btn-handle-toggle" type="button" class="px-6 py-1" title="පහළට හංගන්න">
+        <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto"></div>
+      </button>
+      <button id="btn-minimize-sheet" type="button"
+              class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs active:scale-95 transition"
+              title="පහළට හංගන්න">
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+    </div>
 
     <!-- Vehicle Selector -->
     <div class="mb-3">
@@ -241,23 +276,20 @@
     };
     setTimeout(() => map.invalidateSize(), 300);
 
-    // Live GPS State (no hardcoded start counting)
     let liveLatLng = null;
     let hasGpsLock = false;
-    let prevLatLng = null;
     let currentHeading = 0;
     let destLatLng = null;
-    let destName = '';
     let routeLayer = null;
     let destMarker = null;
     let routeSteps = [];
     let routeDistKm = 0;
     let isNavigating = false;
+    let isSheetMinimized = false;
     let watchId = null;
     let compassAttached = false;
     let lastRouteOrigin = null;
 
-    // Timers & Live Distance
     let tripSeconds = 0;
     let waitingSeconds = 0;
     let drivenKm = 0;
@@ -280,6 +312,43 @@
     const accuracyCircle = L.circle([7.8731, 80.7718], {
       radius: 0, color: '#1a73e8', fillColor: '#1a73e8', fillOpacity: 0.12, weight: 1.5
     }).addTo(map);
+
+    function syncSheetState() {
+      const sheet = document.getElementById('bottom-sheet');
+      const mini = document.getElementById('mini-meter-bar');
+      const badges = document.getElementById('nav-badges');
+      const miniStop = document.getElementById('btn-mini-stop');
+
+      if (!destLatLng) {
+        sheet.classList.add('hidden');
+        sheet.classList.remove('minimized');
+        mini.classList.add('hidden');
+        badges.classList.add('hidden');
+        return;
+      }
+
+      sheet.classList.remove('hidden');
+      sheet.classList.toggle('minimized', isSheetMinimized);
+      mini.classList.toggle('hidden', !isSheetMinimized);
+      miniStop.classList.toggle('hidden', !isNavigating);
+
+      if (isNavigating) {
+        badges.classList.remove('hidden');
+        badges.classList.toggle('bottom-24', isSheetMinimized);
+        badges.classList.toggle('bottom-[390px]', !isSheetMinimized);
+      } else {
+        badges.classList.add('hidden');
+      }
+    }
+
+    function setSheetMinimized(minimized) {
+      isSheetMinimized = minimized;
+      syncSheetState();
+    }
+
+    document.getElementById('btn-minimize-sheet').onclick = () => setSheetMinimized(true);
+    document.getElementById('btn-handle-toggle').onclick = () => setSheetMinimized(!isSheetMinimized);
+    document.getElementById('btn-expand-sheet').onclick = () => setSheetMinimized(false);
 
     function setGpsStatus(ok, text) {
       const pill = document.getElementById('gps-status-pill');
@@ -359,9 +428,7 @@
 
       if (hasGpsLock && liveLatLng) {
         const movedM = getDistanceMeters(liveLatLng[0], liveLatLng[1], nextLatLng[0], nextLatLng[1]);
-        if (isNavigating && movedM > 4 && movedM < 500) {
-          drivenKm += movedM / 1000;
-        }
+        if (isNavigating && movedM > 4 && movedM < 500) drivenKm += movedM / 1000;
         if (movedM > 3) {
           const gpsHeading = (typeof pos.coords.heading === 'number' && !Number.isNaN(pos.coords.heading))
             ? pos.coords.heading
@@ -372,10 +439,8 @@
         map.setView(nextLatLng, 16, { animate: true });
       }
 
-      prevLatLng = liveLatLng ? [...liveLatLng] : [...nextLatLng];
       liveLatLng = nextLatLng;
       hasGpsLock = true;
-
       userMarker.setLatLng(liveLatLng);
       accuracyCircle.setLatLng(liveLatLng).setRadius(acc);
       setGpsStatus(true, `Live GPS Locked (±${acc}m)`);
@@ -418,7 +483,6 @@
       map.setView(liveLatLng, 17, { animate: true });
     };
 
-    // Vehicle Selection
     document.querySelectorAll('.vehicle-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const preset = VEHICLE_PRESETS[btn.dataset.vehicle];
@@ -440,18 +504,21 @@
       const ratePerKm = parseFloat(document.getElementById('rate-input').value) || 0;
       const waitRatePerMin = parseFloat(document.getElementById('wait-rate-input').value) || 0;
 
-      const billableKm = isNavigating ? Math.max(drivenKm, routeDistKm > 0 ? drivenKm : 0) : routeDistKm;
+      const billableKm = isNavigating ? drivenKm : routeDistKm;
       const distCost = Math.round(billableKm * ratePerKm);
       const waitCost = Math.round((waitingSeconds / 60) * waitRatePerMin);
       const total = baseFee + distCost + waitCost;
 
       const waitStr = formatTime(waitingSeconds);
+      const totalStr = `Rs. ${total.toLocaleString()}`;
       document.getElementById('bd-base').textContent = `Rs. ${baseFee.toLocaleString()}`;
       document.getElementById('bd-dist').textContent = `Rs. ${distCost.toLocaleString()}`;
       document.getElementById('bd-wait').textContent = `Rs. ${waitCost.toLocaleString()}`;
       document.getElementById('wait-time-display').textContent = waitStr;
       document.getElementById('wait-btn-text').textContent = `Wait: ${waitStr}`;
-      document.getElementById('total-fare').textContent = `Rs. ${total.toLocaleString()}`;
+      document.getElementById('total-fare').textContent = totalStr;
+      document.getElementById('mini-total-fare').textContent = totalStr;
+      document.getElementById('mini-sub').textContent = `Wait ${waitStr} • ${isNavigating ? 'Trip ' + formatTime(tripSeconds) : 'Meter පෙන්වන්න'}`;
       document.getElementById('trip-timer-top').textContent = formatTime(tripSeconds);
     }
 
@@ -469,7 +536,6 @@
       icon.className = isWaitingManual ? 'fa-solid fa-play' : 'fa-solid fa-pause';
     };
 
-    // Search
     const searchInput = document.getElementById('search-input');
     const searchResults = document.getElementById('search-results');
     const clearSearch = document.getElementById('clear-search');
@@ -554,11 +620,11 @@
         return;
       }
       destLatLng = [lat, lon];
-      destName = name;
+      isSheetMinimized = false;
       if (destMarker) map.removeLayer(destMarker);
       destMarker = L.marker(destLatLng).addTo(map);
       document.getElementById('dest-name').textContent = name;
-      document.getElementById('bottom-sheet').classList.remove('hidden');
+      syncSheetState();
       drawRouteFromLive(lat, lon, true);
     }
 
@@ -582,13 +648,13 @@
       document.getElementById('nav-next-dist').textContent = minDist < Infinity ? `${Math.round(minDist)} m ඉදිරියෙන්` : 'Live GPS සක්‍රියයි...';
     }
 
-    // START: bend map + lock from live GPS + count from 0
     document.getElementById('btn-start-nav').onclick = async () => {
       if (!hasGpsLock || !liveLatLng) {
         setGpsStatus(false, 'Live GPS ලැබෙනකම් ඉන්න...');
         return;
       }
       isNavigating = true;
+      isSheetMinimized = true;
       drivenKm = 0;
       tripSeconds = 0;
       waitingSeconds = 0;
@@ -596,9 +662,9 @@
 
       document.getElementById('top-search-bar').classList.add('hidden');
       document.getElementById('nav-top-banner').classList.remove('hidden');
-      document.getElementById('nav-badges').classList.remove('hidden');
       document.getElementById('btn-start-nav').classList.add('hidden');
       document.getElementById('btn-stop-nav').classList.remove('hidden');
+      syncSheetState();
 
       document.getElementById('map').classList.add('nav-bent');
       const camTarget = getLookAheadLatLng(liveLatLng[0], liveLatLng[1], currentHeading, 70);
@@ -613,10 +679,10 @@
       }, 1000);
     };
 
-    // STOP: unbend map
-    document.getElementById('btn-stop-nav').onclick = () => {
+    function stopNavigation() {
       isNavigating = false;
       isWaitingAuto = false;
+      isSheetMinimized = false;
       if (timerInterval) clearInterval(timerInterval);
 
       const mapEl = document.getElementById('map');
@@ -627,15 +693,18 @@
 
       document.getElementById('top-search-bar').classList.remove('hidden');
       document.getElementById('nav-top-banner').classList.add('hidden');
-      document.getElementById('nav-badges').classList.add('hidden');
       document.getElementById('btn-start-nav').classList.remove('hidden');
       document.getElementById('btn-stop-nav').classList.add('hidden');
       document.getElementById('speed-val').textContent = '0';
+      syncSheetState();
       if (liveLatLng) map.setView(liveLatLng, 16, { animate: true });
-    };
+    }
+
+    document.getElementById('btn-stop-nav').onclick = stopNavigation;
+    document.getElementById('btn-mini-stop').onclick = stopNavigation;
 
     document.getElementById('btn-cancel-route').onclick = () => {
-      if (isNavigating) document.getElementById('btn-stop-nav').click();
+      if (isNavigating) stopNavigation();
       if (routeLayer) map.removeLayer(routeLayer);
       if (destMarker) map.removeLayer(destMarker);
       destLatLng = null;
@@ -645,9 +714,9 @@
       drivenKm = 0;
       routeDistKm = 0;
       isWaitingManual = false;
-      document.getElementById('bottom-sheet').classList.add('hidden');
       searchInput.value = '';
       clearSearch.classList.add('hidden');
+      syncSheetState();
       updateFare();
     };
   </script>
